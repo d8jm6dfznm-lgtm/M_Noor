@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Каталог и корзина</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #ffffff);
+      --text: var(--tg-theme-text-color, #111111);
+      --hint: var(--tg-theme-hint-color, #6b7280);
+      --btn: var(--tg-theme-button-color, #2481cc);
+      --btn-text: var(--tg-theme-button-text-color, #ffffff);
+      --card: var(--tg-theme-secondary-bg-color, #f4f5f7);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px 16px 96px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .product {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+
+    .product-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .product-desc {
+      font-size: 13px;
+      color: var(--hint);
+      margin-bottom: 6px;
+    }
+
+    .product-price {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .stepper button {
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: 10px;
+      background: var(--btn);
+      color: var(--btn-text);
+      font-size: 18px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .stepper span {
+      min-width: 20px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .cart-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 12px 16px 20px;
+      background: var(--bg);
+      border-top: 1px solid rgba(128, 128, 128, 0.2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .cart-summary {
+      font-size: 14px;
+      line-height: 1.35;
+    }
+
+    .cart-total {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .checkout-btn {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 18px;
+      background: var(--btn);
+      color: var(--btn-text);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .checkout-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <h1>Прайс-лист</h1>
+  <div id="catalog"></div>
+
+  <div class="cart-bar">
+    <div class="cart-summary">
+      <div>Товаров: <span id="count">0</span> шт.</div>
+      <div class="cart-total">Итого: <span id="total">0</span></div>
+    </div>
+    <button id="checkoutBtn" class="checkout-btn" disabled>Оформить заказ</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const products = [
+      { id: 1, name: "Кофе зерновой 1 кг", desc: "Средняя обжарка, 100% арабика", price: 145000 },
+      { id: 2, name: "Чай зелёный 250 г", desc: "Листовой, весенний сбор", price: 65000 },
+      { id: 3, name: "Сироп карамель 700 мл", desc: "Для кофе и десертов", price: 58000 },
+      { id: 4, name: "Кружка керамическая", desc: "Объём 350 мл, матовая", price: 49000 }
+    ];
+
+    const cart = {};
+
+    function formatPrice(num) {
+      return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    }
+
+    function changeQty(id, delta) {
+      const next = (cart[id] || 0) + delta;
+      if (next <= 0) {
+        delete cart[id];
+      } else {
+        cart[id] = next;
+      }
+      render();
+    }
+
+    function render() {
+      const catalogEl = document.getElementById("catalog");
+      const countEl = document.getElementById("count");
+      const totalEl = document.getElementById("total");
+      const checkoutBtn = document.getElementById("checkoutBtn");
+
+      catalogEl.innerHTML = "";
+      let totalCount = 0;
+      let totalSum = 0;
+
+      products.forEach((item) => {
+        const qty = cart[item.id] || 0;
+        totalCount += qty;
+        totalSum += qty * item.price;
+
+        const row = document.createElement("div");
+        row.className = "product";
+        row.innerHTML = `
+          <div>
+            <div class="product-title">${item.name}</div>
+            <div class="product-desc">${item.desc}</div>
+            <div class="product-price">${formatPrice(item.price)}</div>
+          </div>
+          <div class="stepper">
+            <button type="button" onclick="changeQty(${item.id}, -1)">-</button>
+            <span>${qty}</span>
+            <button type="button" onclick="changeQty(${item.id}, 1)">+</button>
+          </div>
+        `;
+        catalogEl.appendChild(row);
+      });
+
+      countEl.textContent = totalCount;
+      totalEl.textContent = formatPrice(totalSum);
+      checkoutBtn.disabled = totalCount === 0;
+    }
+
+    document.getElementById("checkoutBtn").addEventListener("click", () => {
+      const items = products
+        .filter((p) => cart[p.id] > 0)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          qty: cart[p.id]
+        }));
+
+      if (!items.length) return;
+
+      const payload = {
+        items,
+        total: items.reduce((acc, i) => acc + i.price * i.qty, 0)
+      };
+
+      tg.sendData(JSON.stringify(payload));
+    });
+
+    render();
+  </script>
+</body>
+</html>
